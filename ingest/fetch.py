@@ -19,8 +19,12 @@ ARXIV_RAW_POOL_SIZE = 400
 
 def fetch_arxiv(topic: str, max_results: int, min_year: int) -> list[dict]:
     client = arxiv.Client()
+    # Quoted phrase search in both title and abstract. An unquoted query matches
+    # terms independently (e.g. "solid state" OR "batteries"), which pulls in
+    # unrelated physics - quantum batteries, solid-state detectors, superconductivity.
+    phrase_query = f'ti:"{topic}" OR abs:"{topic}"'
     search = arxiv.Search(
-        query=topic,
+        query=phrase_query,
         max_results=ARXIV_RAW_POOL_SIZE,
         sort_by=arxiv.SortCriterion.Relevance,
     )
@@ -55,7 +59,7 @@ def fetch_openalex(topic: str, max_results: int, min_year: int) -> list[dict]:
         resp = requests.get(
             "https://api.openalex.org/works",
             params={
-                "search": topic,
+                "search": f'"{topic}"',
                 "per-page": per_page,
                 "page": page,
                 "filter": f"has_abstract:true,from_publication_date:{min_year}-01-01",
