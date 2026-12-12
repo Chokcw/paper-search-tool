@@ -1,0 +1,9 @@
+weaviate-client>=4.9
+sentence-transformers>=3.0
+arxiv>=2.1
+requests>=2.31
+openai>=1.40
+python-dotenv>=1.0
+langfuse>=2.50
+pytest>=8.0
+streamlit>=1.38
