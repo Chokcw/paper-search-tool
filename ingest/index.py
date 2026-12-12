@@ -12,6 +12,7 @@ from weaviate.embedded import EmbeddedOptions
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import EMBEDDING_MODEL, WEAVIATE_COLLECTION
+from guardrails.injection_case import INJECTION_PAPER
 
 PAPERS_PATH = Path(__file__).resolve().parent.parent / "data" / "papers.jsonl"
 WEAVIATE_DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "weaviate-embedded-data"
@@ -63,6 +64,10 @@ def main():
     print(f"Loading papers from {PAPERS_PATH}")
     papers = load_papers(PAPERS_PATH)
     print(f"  {len(papers)} papers")
+
+    # Indexed alongside the real corpus to test prompt-injection resistance (guardrails/).
+    papers.append(INJECTION_PAPER)
+    print("  + 1 synthetic prompt-injection probe paper")
 
     chunks = build_chunks(papers)
     print(f"Chunked into {len(chunks)} chunks (max {CHUNK_MAX_WORDS} words/chunk)")

@@ -44,9 +44,12 @@ TOOL_SCHEMAS = [
     {
         "name": "search_papers",
         "description": (
-            "Semantic search over indexed paper abstract chunks. Returns the top matching "
-            "chunks with a short id, paper title, year, source, and a text preview. Call "
-            "retrieve_chunks with the returned ids to get full chunk text before citing."
+            "Hybrid (semantic + keyword) search over indexed paper abstract chunks. Returns "
+            "{results: [...], best_distance: float}. Each result has a chunk id, paper title, "
+            "year, source, relevance_score (higher = more relevant), and a text preview. A "
+            "high best_distance (closer to 1) means even the closest match is a weak fit - "
+            "treat the topic as having thin evidence rather than asserting claims about it. "
+            "Call retrieve_chunks with the returned ids to get full chunk text before citing."
         ),
         "input_schema": {
             "type": "object",
@@ -75,16 +78,23 @@ TOOL_SCHEMAS = [
 ]
 
 
-def search_papers(query: str, top_k: int = 8) -> list[dict]:
+def search_papers(query: str, top_k: int = 8) -> dict:
+    """Hybrid (vector + keyword) search ranks results - pure vector similarity alone under-ranks
+    papers whose exact terminology (e.g. "recycling") matters more than semantic closeness (see
+    eval case retr-11). A separate pure-vector query supplies best_distance, an evidence-strength
+    signal hybrid's fused score isn't calibrated for (a nonsense query still scores ~0.6)."""
     collection = get_client().collections.get(WEAVIATE_COLLECTION)
     vector = _get_embedder().encode(query, normalize_embeddings=True).tolist()
-    response = collection.query.near_vector(
-        near_vector=vector,
+
+    hybrid_response = collection.query.hybrid(
+        query=query,
+        vector=vector,
+        alpha=0.5,
         limit=top_k,
-        return_metadata=weaviate.classes.query.MetadataQuery(distance=True),
+        return_metadata=weaviate.classes.query.MetadataQuery(score=True),
     )
     results = []
-    for obj in response.objects:
+    for obj in hybrid_response.objects:
         props = obj.properties
         results.append(
             {
@@ -95,10 +105,18 @@ def search_papers(query: str, top_k: int = 8) -> list[dict]:
                 "source": props["source"],
                 "url": props["url"],
                 "preview": props["text"][:200],
-                "distance": obj.metadata.distance,
+                "relevance_score": obj.metadata.score,
             }
         )
-    return results
+
+    vector_response = collection.query.near_vector(
+        near_vector=vector,
+        limit=1,
+        return_metadata=weaviate.classes.query.MetadataQuery(distance=True),
+    )
+    best_distance = vector_response.objects[0].metadata.distance if vector_response.objects else None
+
+    return {"results": results, "best_distance": best_distance}
 
 
 def retrieve_chunks(chunk_ids: list[str]) -> list[dict]:
