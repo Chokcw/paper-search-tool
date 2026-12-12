@@ -13,6 +13,7 @@ LANGFUSE_SECRET_KEY = os.environ.get("LANGFUSE_SECRET_KEY")
 LANGFUSE_HOST = os.environ.get("LANGFUSE_HOST", "https://cloud.langfuse.com")
 
 TOPIC = os.environ.get("TOPIC", "solid-state batteries")
+MIN_YEAR = int(os.environ.get("MIN_YEAR", "2021"))
 
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 WEAVIATE_COLLECTION = "PaperChunk"

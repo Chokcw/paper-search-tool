@@ -8,21 +8,26 @@ import arxiv
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import TOPIC
+from config import MIN_YEAR, TOPIC
 
 OUTPUT_PATH = Path(__file__).resolve().parent.parent / "data" / "papers.jsonl"
 MAX_RESULTS_PER_SOURCE = 60
+# arXiv's API has no min-date filter, so we over-fetch a relevance-ranked
+# pool and filter by year client-side; this bounds how far we'll look.
+ARXIV_RAW_POOL_SIZE = 400
 
 
-def fetch_arxiv(topic: str, max_results: int) -> list[dict]:
+def fetch_arxiv(topic: str, max_results: int, min_year: int) -> list[dict]:
     client = arxiv.Client()
     search = arxiv.Search(
         query=topic,
-        max_results=max_results,
+        max_results=ARXIV_RAW_POOL_SIZE,
         sort_by=arxiv.SortCriterion.Relevance,
     )
     papers = []
     for result in client.results(search):
+        if result.published.year < min_year:
+            continue
         papers.append(
             {
                 "id": f"arxiv:{result.get_short_id()}",
@@ -34,13 +39,15 @@ def fetch_arxiv(topic: str, max_results: int) -> list[dict]:
                 "url": result.entry_id,
             }
         )
+        if len(papers) >= max_results:
+            break
     return papers
 
 
 OPENALEX_HEADERS = {"User-Agent": "tech-foresighting-agent-portfolio-project (mailto:anonymous@example.com)"}
 
 
-def fetch_openalex(topic: str, max_results: int) -> list[dict]:
+def fetch_openalex(topic: str, max_results: int, min_year: int) -> list[dict]:
     papers = []
     per_page = min(max_results, 50)
     page = 1
@@ -51,7 +58,7 @@ def fetch_openalex(topic: str, max_results: int) -> list[dict]:
                 "search": topic,
                 "per-page": per_page,
                 "page": page,
-                "filter": "has_abstract:true",
+                "filter": f"has_abstract:true,from_publication_date:{min_year}-01-01",
             },
             headers=OPENALEX_HEADERS,
             timeout=30,
@@ -108,12 +115,12 @@ def dedupe(papers: list[dict]) -> list[dict]:
 
 
 def main():
-    print(f"Fetching papers for topic: {TOPIC!r}")
+    print(f"Fetching papers for topic: {TOPIC!r} (published {MIN_YEAR} or later)")
 
-    arxiv_papers = fetch_arxiv(TOPIC, MAX_RESULTS_PER_SOURCE)
+    arxiv_papers = fetch_arxiv(TOPIC, MAX_RESULTS_PER_SOURCE, MIN_YEAR)
     print(f"  arXiv: {len(arxiv_papers)} papers")
 
-    openalex_papers = fetch_openalex(TOPIC, MAX_RESULTS_PER_SOURCE)
+    openalex_papers = fetch_openalex(TOPIC, MAX_RESULTS_PER_SOURCE, MIN_YEAR)
     print(f"  OpenAlex: {len(openalex_papers)} papers")
 
     all_papers = dedupe(arxiv_papers + openalex_papers)
