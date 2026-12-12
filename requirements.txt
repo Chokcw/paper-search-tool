@@ -7,3 +7,4 @@ python-dotenv>=1.0
 langfuse>=2.50
 pytest>=8.0
 streamlit>=1.38
+pandas>=2.2
