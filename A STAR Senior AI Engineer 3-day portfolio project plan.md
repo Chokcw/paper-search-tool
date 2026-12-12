@@ -31,7 +31,8 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 
 ### Day 1: Working core
 
-- [ ] Ingest papers for one topic from arXiv/OpenAlex, then chunk, embed and store them
+- [x] Ingest papers for one topic from arXiv/OpenAlex, then chunk, embed and store them
+- [ ] Build a small Streamlit data-browser page to validate the ingested corpus (titles, years, sources, abstract previews, dedup/date-filter sanity checks) before building on top of it
 - [ ] Build the agent with two tools (search papers, retrieve chunks) and output a cited briefing
 - [ ] Add Langfuse tracing from the start
 
@@ -44,7 +45,8 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 ### Day 3: Package it
 
 - [ ] Write the README: architecture diagram, eval results table, cost per query, and a "what I'd do for production" section (human review, access control, data classification)
-- [ ] Optional: a simple Streamlit front end or demo video
+- [ ] Extend the Day 1 Streamlit app with an agent-facing demo page (query the topic, show the cited briefing and sources) alongside the existing data-browser page
+- [ ] Optional: demo video
 - [ ] Push to GitHub
 
 ## Evals, alternative and framing
