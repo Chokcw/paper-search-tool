@@ -38,9 +38,9 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 
 ### Day 2: Make it trustworthy
 
-- [ ] Write the eval set (15–20 questions) and a script that scores retrieval hits and answer accuracy
-- [ ] Add guardrails: a citation check, a refusal when evidence is thin, and the prompt-injection test
-- [ ] Run evals, fix one weakness, and record before/after scores
+- [x] Write the eval set (15–20 questions) and a script that scores retrieval hits and answer accuracy
+- [x] Add guardrails: a citation check, a refusal when evidence is thin, and the prompt-injection test
+- [x] Run evals, fix one weakness, and record before/after scores
 
 ### Day 3: Package it
 
