@@ -1,0 +1,106 @@
+"""Agent loop: Claude (via OpenRouter) with search_papers/retrieve_chunks tools, producing a
+cited briefing on emerging trends, active players, and commercial applications for a topic."""
+
+import json
+import sys
+from pathlib import Path
+
+from langfuse import observe
+from openai import OpenAI
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL
+from agent.tools import TOOL_FUNCTIONS, TOOL_SCHEMAS, close_client
+
+SYSTEM_PROMPT = """You are a technology foresighting analyst. Given a technology area, use the \
+search_papers and retrieve_chunks tools to find relevant recent research, then write a short \
+briefing with three sections:
+
+1. What's emerging - key technical trends or breakthroughs
+2. Who's active - research groups, institutions, or recurring authors
+3. Possible commercial applications - plausible near-term uses
+
+Rules:
+- Every factual claim must cite a source with a bracketed number, e.g. [1], mapped to a
+  Sources list at the end (title, year, url).
+- Call retrieve_chunks on the chunk_ids you plan to cite before writing about them - do not
+  cite a chunk you have only seen the preview of.
+- If search_papers returns no sufficiently relevant results for a sub-claim, say the evidence
+  is thin rather than asserting it anyway.
+- Keep the briefing under 400 words plus the sources list.
+"""
+
+# OpenRouter speaks the OpenAI tool-call wire format, so schemas are converted from the
+# Anthropic-style TOOL_SCHEMAS (name/description/input_schema) used by agent/tools.py.
+def _to_openai_tools(schemas: list[dict]) -> list[dict]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": s["name"],
+                "description": s["description"],
+                "parameters": s["input_schema"],
+            },
+        }
+        for s in schemas
+    ]
+
+
+OPENAI_TOOLS = _to_openai_tools(TOOL_SCHEMAS)
+
+MAX_TOOL_ROUNDS = 6
+
+
+@observe(name="foresighting-briefing")
+def run_briefing(topic: str) -> str:
+    client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL)
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"Technology area: {topic}"},
+    ]
+
+    for _ in range(MAX_TOOL_ROUNDS):
+        response = client.chat.completions.create(
+            model=OPENROUTER_MODEL,
+            messages=messages,
+            tools=OPENAI_TOOLS,
+        )
+        message = response.choices[0].message
+        messages.append(message.model_dump(exclude_none=True))
+
+        if not message.tool_calls:
+            return message.content or ""
+
+        for call in message.tool_calls:
+            fn = TOOL_FUNCTIONS[call.function.name]
+            args = json.loads(call.function.arguments)
+            result = fn(**args)
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(result),
+                }
+            )
+
+    return "Could not produce a briefing within the tool-call budget."
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("topic", nargs="?", default=None)
+    args = parser.parse_args()
+
+    from config import TOPIC
+
+    topic = args.topic or TOPIC
+    try:
+        print(run_briefing(topic))
+    finally:
+        close_client()
+
+
+if __name__ == "__main__":
+    main()
