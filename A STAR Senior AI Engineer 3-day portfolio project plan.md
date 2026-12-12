@@ -32,9 +32,9 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 ### Day 1: Working core
 
 - [x] Ingest papers for one topic from arXiv/OpenAlex, then chunk, embed and store them
-- [ ] Build a small Streamlit data-browser page to validate the ingested corpus (titles, years, sources, abstract previews, dedup/date-filter sanity checks) before building on top of it
-- [ ] Build the agent with two tools (search papers, retrieve chunks) and output a cited briefing
-- [ ] Add Langfuse tracing from the start
+- [x] Build a small Streamlit data-browser page to validate the ingested corpus (titles, years, sources, abstract previews, dedup/date-filter sanity checks) before building on top of it
+- [x] Build the agent with two tools (search papers, retrieve chunks) and output a cited briefing
+- [x] Add Langfuse tracing from the start
 
 ### Day 2: Make it trustworthy
 
