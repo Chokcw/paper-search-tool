@@ -10,6 +10,7 @@ from guardrails.checks import (
     has_sufficient_evidence,
     run_all_checks,
     split_body_and_sources,
+    strip_preamble,
 )
 
 
@@ -74,6 +75,26 @@ def test_run_all_checks_catches_injection():
 
 def test_run_all_checks_clean_briefing():
     text = (
+        "## What's emerging\nSolid electrolytes show improved conductivity [1].\n\n"
+        "Sources:\n[1] Paper, 2024, url\n"
+    )
+    issues = run_all_checks(text)
+    assert issues == []
+
+
+def test_strip_preamble_drops_narration_before_first_heading():
+    text = "Let me compile what I've found.\n\n## What's emerging\nSolid electrolytes improve [1]."
+    assert strip_preamble(text) == "## What's emerging\nSolid electrolytes improve [1]."
+
+
+def test_strip_preamble_noop_when_no_heading():
+    text = "Plain text with no markdown heading at all."
+    assert strip_preamble(text) == text
+
+
+def test_run_all_checks_ignores_preamble_narration():
+    text = (
+        "Now I have enough information to write the briefing.\n\n"
         "## What's emerging\nSolid electrolytes show improved conductivity [1].\n\n"
         "Sources:\n[1] Paper, 2024, url\n"
     )

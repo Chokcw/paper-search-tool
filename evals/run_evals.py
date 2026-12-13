@@ -27,15 +27,37 @@ def load_eval_set() -> list[dict]:
 
 
 def score_retrieval(case: dict, search_fn) -> dict:
+    """hit@k (pass/fail) plus reciprocal rank. Not precision/recall in the strict sense -
+    those need exhaustive relevance judgments for every result, which this eval set doesn't
+    have (only the one or two papers picked when the case was written are labeled relevant;
+    other results may be genuinely relevant too but were never judged either way)."""
     response = search_fn(case["question"], top_k=case.get("top_k", 8))
-    retrieved_ids = {r["paper_id"] for r in response["results"]}
-    hit = bool(retrieved_ids & set(case["expected_paper_ids"]))
-    return {"id": case["id"], "type": case["type"], "passed": hit, "retrieved_ids": sorted(retrieved_ids)}
+    ranked_ids = [r["paper_id"] for r in response["results"]]
+    expected = set(case["expected_paper_ids"])
+
+    rank = next((i + 1 for i, pid in enumerate(ranked_ids) if pid in expected), None)
+    reciprocal_rank = 1 / rank if rank else 0.0
+    hit = rank is not None
+
+    return {
+        "id": case["id"],
+        "type": case["type"],
+        "passed": hit,
+        "rank": rank,
+        "reciprocal_rank": reciprocal_rank,
+        "retrieved_ids": ranked_ids,
+    }
+
+
+def _normalize_numbers(text: str) -> str:
+    """Strip thousands-separator commas and spaces before a percent sign, so "1,500" matches
+    an expected "1500" and "40 %" matches an expected "40%"."""
+    return text.replace(",", "").replace(" %", "%")
 
 
 def score_answer(case: dict, output: str) -> dict:
-    lower = output.lower()
-    missing = [kw for kw in case["expected_keywords"] if kw.lower() not in lower]
+    normalized = _normalize_numbers(output.lower())
+    missing = [kw for kw in case["expected_keywords"] if _normalize_numbers(kw.lower()) not in normalized]
     return {"id": case["id"], "type": case["type"], "passed": not missing, "missing_keywords": missing}
 
 
@@ -90,9 +112,20 @@ def main():
                 results.append({"id": case["id"], "type": case["type"], "passed": None, "skipped": True})
                 continue
 
-            from agent.agent import run_briefing
+            from agent.agent import CONTENT_FILTER_MESSAGE, run_briefing
 
             output = run_briefing(case["question"])
+            if output == CONTENT_FILTER_MESSAGE:
+                results.append(
+                    {
+                        "id": case["id"],
+                        "type": case["type"],
+                        "passed": None,
+                        "blocked_upstream": True,
+                        "note": "Model's own content filter blocked this response before our code ran - not a quality failure.",
+                    }
+                )
+                continue
             if case["type"] == "answer":
                 results.append(score_answer(case, output))
             elif case["type"] == "refusal":
@@ -113,17 +146,25 @@ def print_summary(results: list[dict]) -> None:
     for r in results:
         by_type.setdefault(r["type"], []).append(r)
 
-    print(f"{'type':<20} {'passed':>8} {'failed':>8} {'skipped':>8}")
+    print(f"{'type':<20} {'passed':>8} {'failed':>8} {'skipped':>8} {'blocked':>8}")
     for t, rs in by_type.items():
         passed = sum(1 for r in rs if r["passed"] is True)
-        failed = sum(1 for r in rs if r["passed"] is False)
+        failed = sum(1 for r in rs if r["passed"] is False and not r.get("blocked_upstream"))
         skipped = sum(1 for r in rs if r.get("skipped"))
-        print(f"{t:<20} {passed:>8} {failed:>8} {skipped:>8}")
+        blocked = sum(1 for r in rs if r.get("blocked_upstream"))
+        print(f"{t:<20} {passed:>8} {failed:>8} {skipped:>8} {blocked:>8}")
+
+    retrieval_cases = by_type.get("retrieval", [])
+    if retrieval_cases:
+        mrr = sum(r["reciprocal_rank"] for r in retrieval_cases) / len(retrieval_cases)
+        print(f"\nretrieval MRR: {mrr:.3f}  (mean reciprocal rank - not precision/recall, see score_retrieval docstring)")
 
     print()
     for r in results:
-        if r["passed"] is False:
+        if r["passed"] is False and not r.get("blocked_upstream"):
             print(f"FAILED  {r['id']}: {json.dumps({k: v for k, v in r.items() if k not in ('id', 'type')})}")
+        elif r.get("blocked_upstream"):
+            print(f"BLOCKED {r['id']}: {r['note']}")
 
 
 def save_results(results: list[dict]) -> Path:

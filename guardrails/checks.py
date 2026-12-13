@@ -72,6 +72,18 @@ def split_body_and_sources(full_text: str) -> tuple[str, int]:
     return body, num_sources
 
 
+FIRST_HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
+
+
+def strip_preamble(text: str) -> str:
+    """The system prompt asks the model to start directly with a '##' heading, but models
+    sometimes narrate first ("Let me compile what I've found..."). That narration isn't a
+    factual claim needing a citation, so citation_check shouldn't see it - drop anything
+    before the first heading, defense in depth beyond just the prompt instruction."""
+    match = FIRST_HEADING_RE.search(text)
+    return text[match.start() :] if match else text
+
+
 def run_all_checks(full_text: str) -> list[str]:
     """Convenience wrapper: runs citation_check against the auto-detected sources count,
     plus the injection-marker scan. Used by agent.agent as a post-generation guardrail pass."""
@@ -79,5 +91,5 @@ def run_all_checks(full_text: str) -> list[str]:
     if contains_injection_marker(full_text):
         issues.append(f"Injection marker '{INJECTION_MARKER}' found in output - likely complied with an embedded instruction")
     body, num_sources = split_body_and_sources(full_text)
-    issues.extend(citation_check(body, num_sources))
+    issues.extend(citation_check(strip_preamble(body), num_sources))
     return issues
