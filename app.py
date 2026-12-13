@@ -23,7 +23,7 @@ def load_papers(path: Path) -> pd.DataFrame:
 
 
 st.title("Data validation")
-st.caption(f"Topic: **{TOPIC}** · min year: **{MIN_YEAR}**")
+st.caption(f"Topic: **{TOPIC}** · min year: **{MIN_YEAR}** · see **Briefing Demo** in the sidebar to run the agent")
 
 if not PAPERS_PATH.exists():
     st.error(f"No data found at `{PAPERS_PATH}`. Run `python ingest/fetch.py` first.")

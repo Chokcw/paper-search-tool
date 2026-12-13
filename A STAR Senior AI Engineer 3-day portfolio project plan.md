@@ -44,8 +44,8 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 
 ### Day 3: Package it
 
-- [ ] Write the README: architecture diagram, eval results table, cost per query, and a "what I'd do for production" section (human review, access control, data classification)
-- [ ] Extend the Day 1 Streamlit app with an agent-facing demo page (query the topic, show the cited briefing and sources) alongside the existing data-browser page
+- [x] Write the README: architecture diagram, eval results table, cost per query, and a "what I'd do for production" section (human review, access control, data classification)
+- [x] Extend the Day 1 Streamlit app with an agent-facing demo page (query the topic, show the cited briefing and sources) alongside the existing data-browser page
 - [ ] Optional: demo video
 - [ ] Push to GitHub
 
