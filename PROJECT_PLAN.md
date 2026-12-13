@@ -1,20 +1,20 @@
-# A\*STAR Senior AI Engineer: 3-day portfolio project plan
+# Tech Foresighting Agent: 3-day portfolio project plan
 
-Dec 11, 2026 · @Chin Wee
+Dec 11, 2026
 
 ## Overview
 
-A small project built in 3 days can show the practices the Senior AI Engineer, Tech-Biz Foresighting role cares most about: agents, retrieval, evaluation, guardrails and monitoring. It won't prove production experience, so it should be paired with the Retention RCA agent as the real deployed example. Its topic should match the team's work so it reads as relevant, not generic.
+A small project built in 3 days can show the practices a Senior AI Engineer role focused on agentic AI products cares most about: agents, retrieval, evaluation, guardrails and monitoring. It won't prove production experience, so it should be paired with a real deployed example. Its topic should match the target team's work so it reads as relevant, not generic.
 
 ## Recommended project: tech foresighting agent
 
 The agent takes a technology area (e.g. "solid-state batteries" or "AI for drug discovery"), searches research papers, retrieves the relevant ones, and produces a short cited briefing: what's emerging, who's active, and possible commercial applications.
 
-It mirrors the team's own work. The posting describes AI applications and agents that support research and commercial decisions, so an interviewer can picture it in their world.
+It mirrors the kind of work such a team does: AI applications and agents that support research and commercial decisions, so an interviewer can picture it in their world.
 
 ## Requirements coverage
 
-The project covers six of the role's core requirements, based on the [job posting](https://careers.a-star.edu.sg/default/job/Senior-AI-Engineer%2C-Tech-Biz-Foresighting/3595-en_GB).
+The project covers six of the core requirements typical of this kind of role.
 
 | Role requirement | How the project shows it |
 | --- | --- |
@@ -53,6 +53,6 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 
 The evals and the before/after numbers are what set the project apart. Many candidates can show a working RAG demo; few can say "my eval set caught a regression, and here's how I fixed it." That gives a concrete answer to "How do you know your agent is good enough?"
 
-**Lower-risk alternative:** if 3 days is tight alongside work, add the evals, guardrails and tracing layer to the existing HDB rental RAG assistant. It shows the same skills with less to build, but is less tailored to A\*STAR.
+**Lower-risk alternative:** if 3 days is tight alongside work, add the evals, guardrails and tracing layer to an existing RAG assistant project instead. It shows the same skills with less to build, but is less tailored to this specific role.
 
-**Framing:** present it as a personal project that shows how you'd approach the role's requirements, not as production experience. Pair it with the Retention RCA agent as the real deployed example.
+**Framing:** present it as a personal project that shows how you'd approach the role's requirements, not as production experience. Pair it with a real deployed example from your own work.

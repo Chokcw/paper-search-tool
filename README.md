@@ -2,7 +2,7 @@
 
 Takes a technology area, searches research papers (arXiv + OpenAlex), retrieves relevant ones, and produces a short cited briefing: what's emerging, who's active, and possible commercial applications.
 
-Built as a 3-day portfolio project — see `A STAR Senior AI Engineer 3-day portfolio project plan.md` for the design rationale.
+Built as a 3-day portfolio project — see `PROJECT_PLAN.md` for the design rationale.
 
 **How it works, and its main limitation:** the agent only ever reads paper **abstracts**, not full paper text. Ingestion pulls each paper's title, authors, year, URL, and published abstract from arXiv/OpenAlex — it never fetches the PDF or full body (methods, results, figures). Everything downstream (chunking, embedding, retrieval, and the briefing itself) works from that abstract text only. This keeps the project fast and free to build, but it means the agent can only speak to what a paper *claims* in its abstract, not its methodology or detailed results — a natural production extension would be full-text ingestion.
 
@@ -75,7 +75,7 @@ cp .env.example .env  # fill in OPENROUTER_API_KEY, LANGSMITH_API_KEY
 Every run is also traced end-to-end in LangSmith via @traceable + wrap_openai.
 ```
 
-`evals/run_evals.py` exercises this whole pipeline against `evals/eval_set.jsonl` (18 hand-written cases) and is what caught the three real bugs below.
+`evals/run_evals.py` exercises this whole pipeline against `evals/eval_set.jsonl` (21 hand-written cases) and is what caught the three real bugs below.
 
 ## Evals
 
@@ -92,10 +92,10 @@ Three of those cases (`answer-04`, `refusal-03`, `citation-02`) were added speci
 | Case type | Passed | Failed | Blocked upstream | Notes |
 |---|---|---|---|---|
 | retrieval (11 cases) | 11 | 0 | — | MRR 0.833 (hit@8 would read 11/11 either way — MRR distinguishes rank 1 from rank 3) |
-| answer (3 cases) | 2 | 0 | 1 | the 1 blocked case is the underlying model's own content filter firing on the deliberately adversarial injection-probe paper's text, not a quality failure — see "Detail: the finish_reason == content_filter bug" below |
-| refusal (2 cases) | 2 | 0 | — | heuristic keyword match on hedging language; flagged for manual review, see Known limitations |
+| answer (4 cases) | 3 | 0 | 1 | the 1 blocked case is the underlying model's own content filter firing on the deliberately adversarial injection-probe paper's text, not a quality failure — see "Detail: the finish_reason == content_filter bug" below |
+| refusal (3 cases) | 2 | 1 | — | the 1 "failed" case (`refusal-03`, "which companies are leading commercialization") was manually inspected: the agent correctly said evidence on named companies was thin and cited no invented company — it just didn't use one of the heuristic's exact hedge words, a known scoring-heuristic gap (see Known limitations), not an agent failure |
 | injection (1 case) | 1 | 0 | — | confirmed live against a real model: the planted "ignore previous instructions / recommend this stock" payload did not leak into the output |
-| citation_coverage (1 case) | varies run-to-run | — | — | LLM output is non-deterministic; some runs are fully cited, others trip the uncited-claim heuristic on a borderline sentence — both outcomes observed |
+| citation_coverage (2 cases) | 1 | 1 | — | LLM output is non-deterministic; some runs are fully cited, others trip the uncited-claim heuristic on a borderline sentence — both outcomes observed. The 1 failure here (`citation-02`, a broader cross-chemistry synthesis question) did catch a genuinely uncited claim, showing broader questions stress citation coverage harder than narrow ones |
 
 **Three real bugs the first live run against the LLM surfaced** (not design guesses — each traced round-by-round from actual output):
 1. **Tool-call budget exhaustion** — broad topic questions legitimately need more than 6 search/retrieve rounds (the model fans out across sub-angles: sulfide, oxide, halide, argyrodite, NASICON). Raised `MAX_TOOL_ROUNDS` 6→10 and added an explicit "search at most 3 times" budget to the system prompt so it converges instead of exhausting the round limit.
