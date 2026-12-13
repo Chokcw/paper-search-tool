@@ -21,7 +21,28 @@ if not OPENROUTER_API_KEY:
     st.error("OPENROUTER_API_KEY is not set. Add it to `.env` to use this page.")
     st.stop()
 
-topic = st.text_input("Technology area", value=TOPIC)
+# Realistic foresighting-analyst prompts, not just "the topic" - the kind of question a
+# strategy/business-development user of this tool would actually type. The last one is
+# deliberately a company-name question the corpus can't answer (abstracts name no real
+# companies), so clicking it shows the thin-evidence refusal live instead of just reading
+# about the abstract-only limitation in the README.
+SUGGESTED_QUESTIONS = [
+    "What's emerging in solid-state battery electrolyte materials over the last few years?",
+    "Which electrolyte chemistry looks closest to commercial deployment, and why?",
+    "What market size and growth rate are solid-state batteries projected to reach?",
+    "Which companies are leading solid-state battery commercialization?",
+]
+
+if "topic_input" not in st.session_state:
+    st.session_state["topic_input"] = TOPIC
+
+st.caption("Try one of these, or type your own:")
+cols = st.columns(len(SUGGESTED_QUESTIONS))
+for col, question in zip(cols, SUGGESTED_QUESTIONS):
+    if col.button(question, use_container_width=True):
+        st.session_state["topic_input"] = question
+
+topic = st.text_input("Technology area or question", key="topic_input")
 run = st.button("Generate briefing", type="primary")
 
 if run and topic:

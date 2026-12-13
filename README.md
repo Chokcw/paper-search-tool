@@ -79,7 +79,9 @@ Every run is also traced end-to-end in LangSmith via @traceable + wrap_openai.
 
 ## Evals
 
-`evals/eval_set.jsonl` has 18 cases (11 retrieval, 3 answer-accuracy, 2 thin-evidence refusal, 1 prompt-injection, 1 citation-coverage). `evals/run_evals.py` scores retrieval cases directly against the live index; the rest run the full agent loop and need a real `OPENROUTER_API_KEY`.
+`evals/eval_set.jsonl` has 21 cases (11 retrieval, 4 answer-accuracy, 3 thin-evidence refusal, 1 prompt-injection, 2 citation-coverage). `evals/run_evals.py` scores retrieval cases directly against the live index; the rest run the full agent loop and need a real `OPENROUTER_API_KEY`.
+
+Three of those cases (`answer-04`, `refusal-03`, `citation-02`) were added specifically to probe the broader foresighting-analyst persona rather than narrow technical-mechanism questions: a market-size/growth synthesis question grounded in a real review paper's abstract, a deliberate "which companies are leading" question the corpus can't answer (no ingested abstract names a real company) to check the agent hedges instead of inventing names, and a cross-chemistry synthesis question spanning several review papers. All three reuse existing scoring functions — no new case type or scoring code needed.
 
 **How the cases were written, and the bias that comes with it:** each case was written by hand after reading the real corpus — surveying all paper titles, picking a paper, then writing a question around it (or, for the two refusal cases, deliberately combining real topic vocabulary with specifics that don't exist in the corpus). Because the paper was chosen *before* the question was written, every retrieval case is a clean, unambiguous match almost by construction — the question was phrased from the paper's own title/abstract, not asked independently of it. This is a weaker test than holding out a random sample of papers never looked at while writing questions, or having someone else write the questions blind. It's enough to catch real regressions (it did — see below), but it likely overstates how well retrieval would do on genuinely novel phrasing from a real user.
 
