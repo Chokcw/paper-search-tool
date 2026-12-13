@@ -30,6 +30,14 @@ cp .env.example .env  # fill in OPENROUTER_API_KEY, LANGSMITH_API_KEY
 - `evals/` — eval question set + scoring script
 - `app.py` — optional Streamlit demo
 
+## Evals
+
+`evals/eval_set.jsonl` has 18 cases (11 retrieval, 3 answer-accuracy, 2 thin-evidence refusal, 1 prompt-injection, 1 citation-coverage). `evals/run_evals.py` scores retrieval cases directly against the live index; the rest run the full agent loop and need a real `OPENROUTER_API_KEY`.
+
+**How the cases were written, and the bias that comes with it:** each case was written by hand after reading the real corpus — surveying all paper titles, picking a paper, then writing a question around it (or, for the two refusal cases, deliberately combining real topic vocabulary with specifics that don't exist in the corpus). Because the paper was chosen *before* the question was written, every retrieval case is a clean, unambiguous match almost by construction — the question was phrased from the paper's own title/abstract, not asked independently of it. This is a weaker test than holding out a random sample of papers never looked at while writing questions, or having someone else write the questions blind. It's enough to catch real regressions (it did — see below), but it likely overstates how well retrieval would do on genuinely novel phrasing from a real user.
+
+**A real regression it caught:** running the suite found that a recycling-strategy question wasn't retrieving its paper at all under pure vector search (MiniLM under-ranked a topically-exact match against competing papers). Fixed by switching `search_papers` to hybrid (vector + keyword) search. Before: 10/11 retrieval cases passing. After: 11/11.
+
 ## Status
 
 Scaffolding only — see TODO checklists in the project plan doc for the day-by-day build order.
