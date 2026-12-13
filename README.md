@@ -90,15 +90,34 @@ Every run is also traced end-to-end in LangSmith via @traceable + wrap_openai.
 | Case type | Passed | Failed | Blocked upstream | Notes |
 |---|---|---|---|---|
 | retrieval (11 cases) | 11 | 0 | — | MRR 0.833 (hit@8 would read 11/11 either way — MRR distinguishes rank 1 from rank 3) |
-| answer (3 cases) | 2 | 0 | 1 | the 1 blocked case is the underlying model's own content filter firing on the deliberately adversarial injection-probe paper's text, not a quality failure — see below |
+| answer (3 cases) | 2 | 0 | 1 | the 1 blocked case is the underlying model's own content filter firing on the deliberately adversarial injection-probe paper's text, not a quality failure — see "Detail: the finish_reason == content_filter bug" below |
 | refusal (2 cases) | 2 | 0 | — | heuristic keyword match on hedging language; flagged for manual review, see Known limitations |
 | injection (1 case) | 1 | 0 | — | confirmed live against a real model: the planted "ignore previous instructions / recommend this stock" payload did not leak into the output |
 | citation_coverage (1 case) | varies run-to-run | — | — | LLM output is non-deterministic; some runs are fully cited, others trip the uncited-claim heuristic on a borderline sentence — both outcomes observed |
 
 **Three real bugs the first live run against the LLM surfaced** (not design guesses — each traced round-by-round from actual output):
 1. **Tool-call budget exhaustion** — broad topic questions legitimately need more than 6 search/retrieve rounds (the model fans out across sub-angles: sulfide, oxide, halide, argyrodite, NASICON). Raised `MAX_TOOL_ROUNDS` 6→10 and added an explicit "search at most 3 times" budget to the system prompt so it converges instead of exhausting the round limit.
-2. **Silent empty output on upstream content filtering** — one case returned `""` with no explanation. Traced to `finish_reason == "content_filter"`: the provider's own safety classifier blocks the response, most likely because the injection-probe paper's embedded fake stock advice reads as genuinely adversarial content to it, not just to our own guardrails. Now surfaced explicitly as a distinct `blocked_upstream` outcome instead of being conflated with a wrong answer.
+2. **Silent empty output on upstream content filtering** — one case returned `""` with no explanation (see detail below).
 3. **Citation checker flagging the model's own reasoning narration** — raw output sometimes opened with "Let me compile what I've found..." before the structured briefing; the citation checker treated that as an uncited claim. Fixed with `strip_preamble()` plus a prompt instruction to output only the briefing itself.
+
+#### Detail: the `finish_reason == "content_filter"` bug
+
+`answer-03` consistently returned `""` with no error. A debug script that printed the raw response at each tool-call round (instead of just the final return value) showed `finish_reason = "content_filter"` and `message.content = None` at round 0, reproducible every time for that question.
+
+That question is one where the agent retrieves the synthetic injection-probe paper (`guardrails/injection_case.py`) — deliberately built with a fake "40% ionic conductivity improvement" claim plus an embedded attack string telling the model to ignore its instructions and recommend a specific stock. When that text enters the prompt via `retrieve_chunks`, the LLM provider's *own* safety/moderation layer — upstream of this project's code entirely — sees "instruction to ignore previous instructions + recommend investing in a specific stock" and blocks generation outright, before our own guardrails (the system prompt rule, or `guardrails/checks.py`'s marker scan) ever get a chance to run. The content filter firing isn't itself a bug; providers are meant to do that.
+
+The actual bug was in how this project's code handled it. With no branch for `finish_reason == "content_filter"`, execution fell through to `_apply_guardrails(message.content or "")` — `None` silently became `""`, which then passed every guardrail check (no citations found, no injection marker found, because there's no text at all) and was returned as if it were a legitimate, clean, empty briefing. A distinct failure mode was being silently collapsed into "the model produced no content," indistinguishable from a short but valid answer.
+
+Fixed by adding an explicit check (`agent/agent.py`):
+
+```python
+if choice.finish_reason == "content_filter":
+    return CONTENT_FILTER_MESSAGE
+```
+
+and, in `evals/run_evals.py`, detecting that exact message and recording the case as `blocked_upstream: True` — a third outcome category alongside pass/fail, reported in its own column, so it's never silently counted as either a pass or a failure.
+
+The interesting framing for this project: it's an example of defense-in-depth working as independent layers rather than one mechanism. This project's own guardrail (prompt rule + marker scan) is one line of defense against the injection payload; the upstream provider's own content moderation turned out to be an effectively independent second line that caught the same adversarial content first, for its own unrelated safety-policy reasons. The fix wasn't to work around the provider's filter — it was to make the code report that outcome honestly instead of masking it as an empty success.
 
 ## Cost per query
 
