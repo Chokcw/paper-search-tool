@@ -4,6 +4,8 @@ Takes a technology area, searches research papers (arXiv + OpenAlex), retrieves 
 
 Built as a 3-day portfolio project — see `A STAR Senior AI Engineer 3-day portfolio project plan.md` for the design rationale.
 
+**How it works, and its main limitation:** the agent only ever reads paper **abstracts**, not full paper text. Ingestion pulls each paper's title, authors, year, URL, and published abstract from arXiv/OpenAlex — it never fetches the PDF or full body (methods, results, figures). Everything downstream (chunking, embedding, retrieval, and the briefing itself) works from that abstract text only. This keeps the project fast and free to build, but it means the agent can only speak to what a paper *claims* in its abstract, not its methodology or detailed results — a natural production extension would be full-text ingestion.
+
 ## Stack
 
 - **Data**: arXiv API, OpenAlex API
