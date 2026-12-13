@@ -22,7 +22,7 @@ The project covers six of the role's core requirements, based on the [job postin
 | RAG over data | Paper abstracts chunked, embedded and retrieved with citations |
 | Evaluation datasets and regression tests | 15–20 test questions with expected sources or facts, run automatically on each change |
 | Guardrails and safety | A citation check (no claim without a source) and one prompt-injection test case (a planted abstract containing instructions) |
-| Monitoring cost, latency and quality | Langfuse tracing showing tokens, cost and latency per run |
+| Monitoring cost, latency and quality | LangSmith tracing showing tokens, cost and latency per run |
 | Clear documentation | A README with architecture diagram, design decisions, eval results and known limitations |
 
 ## 3-day plan
@@ -34,7 +34,7 @@ Day 1 builds a working core, Day 2 makes it trustworthy, and Day 3 packages it.
 - [x] Ingest papers for one topic from arXiv/OpenAlex, then chunk, embed and store them
 - [x] Build a small Streamlit data-browser page to validate the ingested corpus (titles, years, sources, abstract previews, dedup/date-filter sanity checks) before building on top of it
 - [x] Build the agent with two tools (search papers, retrieve chunks) and output a cited briefing
-- [x] Add Langfuse tracing from the start
+- [x] Add LangSmith tracing from the start
 
 ### Day 2: Make it trustworthy
 

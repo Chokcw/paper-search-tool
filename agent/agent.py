@@ -5,7 +5,8 @@ import json
 import sys
 from pathlib import Path
 
-from langfuse import observe
+from langsmith import traceable
+from langsmith.wrappers import wrap_openai
 from openai import OpenAI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -64,9 +65,10 @@ SAFE_REFUSAL = (
 )
 
 
-@observe(name="foresighting-briefing")
+@traceable(name="foresighting-briefing")
 def run_briefing(topic: str) -> str:
-    client = OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL)
+    # wrap_openai gives LangSmith per-call token/cost/latency, not just the outer span.
+    client = wrap_openai(OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL))
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": f"Technology area: {topic}"},

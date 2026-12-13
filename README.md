@@ -12,14 +12,14 @@ Built as a 3-day portfolio project — see `A STAR Senior AI Engineer 3-day port
 - **Embeddings**: `sentence-transformers` (local)
 - **Vector store**: Weaviate (embedded)
 - **Agent LLM**: OpenRouter
-- **Tracing**: Langfuse
+- **Tracing**: LangSmith
 
 ## Setup
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # fill in OPENROUTER_API_KEY, LANGFUSE_* keys
+cp .env.example .env  # fill in OPENROUTER_API_KEY, LANGSMITH_API_KEY
 ```
 
 ## Structure
