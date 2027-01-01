@@ -1,0 +1,19 @@
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      # The unit tests use no embedding model, so skip the package that pulls in PyTorch.
+      - run: grep -v '^sentence-transformers' requirements.txt | pip install -r /dev/stdin
+      - run: python -m pytest -q

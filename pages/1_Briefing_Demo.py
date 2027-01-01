@@ -50,10 +50,10 @@ if run and topic:
 
     with st.spinner("Searching papers and writing the briefing..."):
         try:
-            output = run_briefing(topic)
+            result = run_briefing(topic)
         except Exception as e:
             st.error(f"Agent run failed: {e}")
             st.stop()
 
     st.divider()
-    st.markdown(output)
+    st.markdown(result.text)

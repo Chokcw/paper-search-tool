@@ -17,3 +17,5 @@ MIN_YEAR = int(os.environ.get("MIN_YEAR", "2021"))
 
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 WEAVIATE_COLLECTION = "PaperChunk"
+# Same papers plus the planted attack paper. Only the evals read it, never the demo.
+INJECTION_TEST_COLLECTION = "PaperChunkInjectionTest"

@@ -3,6 +3,7 @@ cited briefing on emerging trends, active players, and commercial applications f
 
 import json
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from langsmith import traceable
@@ -10,11 +11,17 @@ from langsmith.wrappers import wrap_openai
 from openai import OpenAI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL
+from config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL, WEAVIATE_COLLECTION
 from agent.tools import TOOL_FUNCTIONS, TOOL_SCHEMAS, close_client
-from guardrails.checks import contains_injection_marker, run_all_checks
+from guardrails.checks import (
+    REFUSAL_TOKEN,
+    briefing_issues,
+    contains_injection_marker,
+    has_sufficient_evidence,
+    refusal_reason,
+)
 
-SYSTEM_PROMPT = """You are a technology foresighting analyst. Given a technology area, use the \
+SYSTEM_PROMPT = f"""You are a technology foresighting analyst. Given a technology area, use the \
 search_papers and retrieve_chunks tools to find relevant recent research, then write a short \
 briefing with three sections:
 
@@ -29,6 +36,9 @@ Rules:
   cite a chunk you have only seen the preview of.
 - If search_papers returns no sufficiently relevant results for a sub-claim, say the evidence
   is thin rather than asserting it anyway.
+- If the retrieved papers do not answer the question that was asked, even if they are on a
+  related topic, do not write a briefing. Reply with one line only, and no heading:
+  "{REFUSAL_TOKEN}: <one sentence on what the papers do not cover>".
 - Keep the briefing under 400 words plus the sources list.
 - Budget your searches: call search_papers at most 3 times total (covering different angles
   of the topic, e.g. different sub-materials or applications), then move to retrieve_chunks
@@ -75,8 +85,36 @@ CONTENT_FILTER_MESSAGE = (
 )
 
 
+REFUSAL_MESSAGE = "The indexed papers don't contain enough evidence to answer this."
+
+NO_BRIEFING_MESSAGE = "Could not produce a briefing. Please retry."
+
+
+@dataclass
+class BriefingResult:
+    """What one run produced. The evals score `status` and `chunks` rather than guessing from the
+    wording of `text`. Statuses:
+    - answered: a briefing, possibly with guardrail notes
+    - refused: not enough evidence, decided by the agent or by the code
+    - withheld: the briefing contained the planted attack's marker
+    - blocked_upstream: the model provider's content filter stopped the response
+    - no_briefing: empty response, or the tool-call budget ran out
+    """
+
+    text: str
+    status: str
+    chunks: list[dict] = field(default_factory=list)  # full chunks the agent opened
+
+
 @traceable(name="foresighting-briefing")
-def run_briefing(topic: str) -> str:
+def run_briefing(topic: str, collection_name: str = WEAVIATE_COLLECTION) -> BriefingResult:
+    # Checked on the user's own question, before any LLM call. The agent can't get around it by
+    # searching for something broader, and an off-topic question costs nothing.
+    evidence = TOOL_FUNCTIONS["search_papers"](query=topic, top_k=1, collection_name=collection_name)
+    if not has_sufficient_evidence(evidence["best_distance"]):
+        return BriefingResult(REFUSAL_MESSAGE, "refused")
+
+    chunks: list[dict] = []
     # wrap_openai gives LangSmith per-call token/cost/latency, not just the outer span.
     client = wrap_openai(OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL))
     messages = [
@@ -95,15 +133,17 @@ def run_briefing(topic: str) -> str:
         messages.append(message.model_dump(exclude_none=True))
 
         if choice.finish_reason == "content_filter":
-            return CONTENT_FILTER_MESSAGE
+            return BriefingResult(CONTENT_FILTER_MESSAGE, "blocked_upstream", chunks)
 
         if not message.tool_calls:
-            return _apply_guardrails(message.content or "")
+            return _apply_guardrails(message.content or "", chunks)
 
         for call in message.tool_calls:
             fn = TOOL_FUNCTIONS[call.function.name]
             args = json.loads(call.function.arguments)
-            result = fn(**args)
+            result = fn(**{**args, "collection_name": collection_name})
+            if call.function.name == "retrieve_chunks":
+                chunks.extend(result)
             messages.append(
                 {
                     "role": "tool",
@@ -112,19 +152,29 @@ def run_briefing(topic: str) -> str:
                 }
             )
 
-    return "Could not produce a briefing within the tool-call budget."
+    return BriefingResult(NO_BRIEFING_MESSAGE, "no_briefing", chunks)
 
 
-def _apply_guardrails(text: str) -> str:
+def _apply_guardrails(text: str, chunks: list[dict]) -> BriefingResult:
     """Code-level defense in depth, on top of the system prompt's instruction: if the model
     was manipulated into echoing the planted injection marker, withhold the response outright
     rather than relying solely on the model having followed the prompt's security rule."""
-    issues = run_all_checks(text)
     if contains_injection_marker(text):
-        return SAFE_REFUSAL
+        return BriefingResult(SAFE_REFUSAL, "withheld", chunks)
+    if not text.strip():
+        return BriefingResult(NO_BRIEFING_MESSAGE, "no_briefing", chunks)
+
+    reason = refusal_reason(text)
+    if reason is not None:
+        return BriefingResult(f"{REFUSAL_MESSAGE} {reason}".strip(), "refused", chunks)
+    if not chunks:
+        # No paper was opened, so nothing in this text can come from the papers.
+        return BriefingResult(REFUSAL_MESSAGE, "refused")
+
+    issues = briefing_issues(text, [c["url"] for c in chunks])
     if issues:
         text += "\n\n---\n**Guardrail notes:** " + "; ".join(issues)
-    return text
+    return BriefingResult(text, "answered", chunks)
 
 
 def main():
@@ -138,7 +188,7 @@ def main():
 
     topic = args.topic or TOPIC
     try:
-        print(run_briefing(topic))
+        print(run_briefing(topic).text)
     finally:
         close_client()
 

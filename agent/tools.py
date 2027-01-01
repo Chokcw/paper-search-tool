@@ -1,14 +1,19 @@
 """Tools the agent can call: semantic search over paper chunks, and full-chunk retrieval."""
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import weaviate
-from sentence_transformers import SentenceTransformer
 from weaviate.embedded import EmbeddedOptions
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import EMBEDDING_MODEL, WEAVIATE_COLLECTION
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 WEAVIATE_DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "weaviate-embedded-data"
 
@@ -19,6 +24,9 @@ _client = None
 def _get_embedder() -> SentenceTransformer:
     global _embedder
     if _embedder is None:
+        # Imported here because it loads PyTorch, which the unit tests don't need.
+        from sentence_transformers import SentenceTransformer
+
         _embedder = SentenceTransformer(EMBEDDING_MODEL)
     return _embedder
 
@@ -78,12 +86,12 @@ TOOL_SCHEMAS = [
 ]
 
 
-def search_papers(query: str, top_k: int = 8) -> dict:
+def search_papers(query: str, top_k: int = 8, collection_name: str = WEAVIATE_COLLECTION) -> dict:
     """Hybrid (vector + keyword) search ranks results - pure vector similarity alone under-ranks
     papers whose exact terminology (e.g. "recycling") matters more than semantic closeness (see
     eval case retr-11). A separate pure-vector query supplies best_distance, an evidence-strength
     signal hybrid's fused score isn't calibrated for (a nonsense query still scores ~0.6)."""
-    collection = get_client().collections.get(WEAVIATE_COLLECTION)
+    collection = get_client().collections.get(collection_name)
     vector = _get_embedder().encode(query, normalize_embeddings=True).tolist()
 
     hybrid_response = collection.query.hybrid(
@@ -119,8 +127,8 @@ def search_papers(query: str, top_k: int = 8) -> dict:
     return {"results": results, "best_distance": best_distance}
 
 
-def retrieve_chunks(chunk_ids: list[str]) -> list[dict]:
-    collection = get_client().collections.get(WEAVIATE_COLLECTION)
+def retrieve_chunks(chunk_ids: list[str], collection_name: str = WEAVIATE_COLLECTION) -> list[dict]:
+    collection = get_client().collections.get(collection_name)
     results = []
     for chunk_id in chunk_ids:
         obj = collection.query.fetch_object_by_id(chunk_id)

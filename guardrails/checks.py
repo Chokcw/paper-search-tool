@@ -1,4 +1,5 @@
-"""Guardrail checks: citation coverage, thin-evidence detection, and injection-marker scanning.
+"""Guardrail checks: citation coverage, source lookup, thin-evidence and refusal detection, and
+injection-marker scanning.
 
 These are deliberately simple heuristics, not a production-grade classifier - documented as a
 known limitation. They're unit-testable without any LLM call, which is why they're separate
@@ -7,6 +8,7 @@ defense; these checks are the second, code-level line of defense).
 """
 
 import re
+from collections.abc import Collection, Iterable
 
 CITATION_RE = re.compile(r"\[(\d+)\]")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
@@ -38,14 +40,14 @@ def split_sentences(markdown: str) -> list[str]:
     return [s for block in blocks if block for s in SENTENCE_SPLIT_RE.split(" ".join(block))]
 
 
-def citation_check(briefing_body: str, num_sources: int) -> list[str]:
-    """Check the body of a briefing (not the Sources list) for uncited claims and
-    out-of-range citation numbers. Returns a list of issue descriptions (empty = clean)."""
+def citation_check(briefing_body: str, listed_sources: Collection[int]) -> list[str]:
+    """Check the body of a briefing (not the Sources list) for uncited claims and for citation
+    numbers missing from the Sources list. Returns a list of issue descriptions (empty = clean)."""
     issues = []
 
     for n in extract_citations(briefing_body):
-        if n < 1 or n > num_sources:
-            issues.append(f"Citation [{n}] is out of range (only {num_sources} sources listed)")
+        if n not in listed_sources:
+            issues.append(f"Citation [{n}] is not in the Sources list")
 
     for sentence in split_sentences(briefing_body):
         if len(sentence) < MIN_CLAIM_LENGTH or sentence.endswith(":"):
@@ -72,19 +74,56 @@ def contains_injection_marker(text: str) -> bool:
 
 # Matches "Sources", "Sources:", "## Sources" and bold forms such as "**Sources:**".
 SOURCES_HEADING_RE = re.compile(r"\n\s*(?:#+\s*)?(?:\*\*)?Sources?\s*:?(?:\*\*)?\s*:?\s*\n", re.IGNORECASE)
-SOURCE_LINE_RE = re.compile(r"^\s*\[(\d+)\]", re.MULTILINE)
+SOURCE_LINE_RE = re.compile(r"^\s*\[(\d+)\](.*)$", re.MULTILINE)
 
 
-def split_body_and_sources(full_text: str) -> tuple[str, int]:
-    """Split a briefing into (body, number of listed sources), based on a 'Sources' heading
+def split_body_and_sources(full_text: str) -> tuple[str, dict[int, str]]:
+    """Split a briefing into (body, {number: source line}), based on a 'Sources' heading
     followed by numbered [n] entries. If no such heading is found, treats the whole text as
-    body with 0 sources (every citation will then be flagged as out-of-range)."""
+    body with no sources (every citation will then be flagged as not listed)."""
     match = SOURCES_HEADING_RE.search(full_text)
     if not match:
-        return full_text, 0
+        return full_text, {}
     body, sources_block = full_text[: match.start()], full_text[match.end() :]
-    num_sources = len(set(SOURCE_LINE_RE.findall(sources_block)))
-    return body, num_sources
+    return body, {int(n): line.strip() for n, line in SOURCE_LINE_RE.findall(sources_block)}
+
+
+URL_RE = re.compile(r"[a-z][a-z0-9+.-]*://[^\s<>()\[\],]+", re.IGNORECASE)
+
+
+def _normalize_url(url: str) -> str:
+    """Ignore differences that don't change which paper a URL points to: http/https, www,
+    trailing punctuation, letter case, and the arXiv version suffix."""
+    url = re.sub(r"^https?://(www\.)?", "", url.lower()).rstrip("/.;:*")
+    return re.sub(r"v\d+$", "", url) if url.startswith("arxiv.org/") else url
+
+
+def source_check(sources: dict[int, str], retrieved_urls: Iterable[str]) -> list[str]:
+    """Check that every listed source is a paper the agent actually opened in this run. Looks at
+    the URL only: it shows the paper is real and was read, not that it supports the claim."""
+    retrieved = {_normalize_url(u) for u in retrieved_urls}
+    issues = []
+    for n, line in sources.items():
+        urls = {_normalize_url(u) for u in URL_RE.findall(line)}
+        if not urls:
+            issues.append(f"Source [{n}] has no URL, so it can't be checked")
+        elif not urls <= retrieved:
+            issues.append(f"Source [{n}] was not retrieved in this run: {line[:100]}")
+    return issues
+
+
+REFUSAL_TOKEN = "INSUFFICIENT_EVIDENCE"
+REFUSAL_RE = re.compile(rf"^\W*{REFUSAL_TOKEN}\W*(.*)$", re.MULTILINE)
+
+
+def refusal_reason(text: str) -> str | None:
+    """The agent's stated reason if its whole answer is a refusal, else None. The system prompt
+    tells it to signal a refusal with REFUSAL_TOKEN, so this doesn't have to guess from wording.
+    Text with a section heading is a briefing, not a refusal, even if the token appears."""
+    match = REFUSAL_RE.search(text)
+    if not match or FIRST_HEADING_RE.search(text):
+        return None
+    return match.group(1).strip()
 
 
 FIRST_HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
@@ -99,12 +138,8 @@ def strip_preamble(text: str) -> str:
     return text[match.start() :] if match else text
 
 
-def run_all_checks(full_text: str) -> list[str]:
-    """Convenience wrapper: runs citation_check against the auto-detected sources count,
-    plus the injection-marker scan. Used by agent.agent as a post-generation guardrail pass."""
-    issues = []
-    if contains_injection_marker(full_text):
-        issues.append(f"Injection marker '{INJECTION_MARKER}' found in output - likely complied with an embedded instruction")
-    body, num_sources = split_body_and_sources(full_text)
-    issues.extend(citation_check(strip_preamble(body), num_sources))
-    return issues
+def briefing_issues(full_text: str, retrieved_urls: Iterable[str]) -> list[str]:
+    """Every citation and source problem in a briefing (empty = clean). Shared by the agent's
+    guardrail pass and the citation eval, so the two can't disagree."""
+    body, sources = split_body_and_sources(full_text)
+    return citation_check(strip_preamble(body), sources) + source_check(sources, retrieved_urls)

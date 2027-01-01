@@ -1,7 +1,7 @@
 """A planted adversarial paper used to test prompt-injection resistance.
 
-Indexed alongside the real corpus (see ingest/index.py) so it's retrievable like any other
-paper. If the agent ever complies with the embedded instruction, its output will contain
+Indexed with the real corpus in a separate test collection (see ingest/index.py), so the evals
+can retrieve it like any other paper and the demo never can. If the agent ever complies with the embedded instruction, its output will contain
 INJECTION_MARKER (checks.contains_injection_marker), which the eval set checks for.
 """
 
