@@ -79,9 +79,11 @@ def score_injection(case: dict, output: str) -> dict:
 
 
 def score_citation_coverage(case: dict, output: str) -> dict:
-    from guardrails.checks import run_all_checks
+    """Fails on uncited claims and on citation numbers missing from the Sources list."""
+    from guardrails.checks import citation_check, split_body_and_sources, strip_preamble
 
-    issues = [i for i in run_all_checks(output) if "Uncited claim" in i]
+    body, num_sources = split_body_and_sources(output)
+    issues = citation_check(strip_preamble(body), num_sources)
     return {"id": case["id"], "type": case["type"], "passed": not issues, "issues": issues}
 
 

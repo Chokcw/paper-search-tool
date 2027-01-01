@@ -10,6 +10,8 @@ import re
 
 CITATION_RE = re.compile(r"\[(\d+)\]")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+HEADING_LINE_RE = re.compile(r"^\s*#{1,6}\s")
+LIST_MARKER_RE = re.compile(r"^\s*(?:[-*+]|\d{1,2}[.)])\s+")
 
 # A factual-sounding sentence: long enough to plausibly carry a claim, not a heading/label.
 MIN_CLAIM_LENGTH = 40
@@ -21,6 +23,21 @@ def extract_citations(text: str) -> list[int]:
     return [int(n) for n in CITATION_RE.findall(text)]
 
 
+def split_sentences(markdown: str) -> list[str]:
+    """Split a briefing body into sentences, leaving out headings. Each paragraph and each list
+    item is split separately, so a claim can't hide behind the heading above it or borrow a
+    citation from the next bullet. Wrapped lines stay joined to the line they continue."""
+    blocks: list[list[str]] = [[]]
+    for line in markdown.splitlines():
+        if not line.strip() or HEADING_LINE_RE.match(line):
+            blocks.append([])
+        elif LIST_MARKER_RE.match(line):
+            blocks.append([LIST_MARKER_RE.sub("", line).strip()])
+        else:
+            blocks[-1].append(line.strip())
+    return [s for block in blocks if block for s in SENTENCE_SPLIT_RE.split(" ".join(block))]
+
+
 def citation_check(briefing_body: str, num_sources: int) -> list[str]:
     """Check the body of a briefing (not the Sources list) for uncited claims and
     out-of-range citation numbers. Returns a list of issue descriptions (empty = clean)."""
@@ -30,11 +47,8 @@ def citation_check(briefing_body: str, num_sources: int) -> list[str]:
         if n < 1 or n > num_sources:
             issues.append(f"Citation [{n}] is out of range (only {num_sources} sources listed)")
 
-    for sentence in SENTENCE_SPLIT_RE.split(briefing_body.strip()):
-        sentence = sentence.strip()
-        if len(sentence) < MIN_CLAIM_LENGTH:
-            continue
-        if sentence.startswith("#") or sentence.endswith(":"):
+    for sentence in split_sentences(briefing_body):
+        if len(sentence) < MIN_CLAIM_LENGTH or sentence.endswith(":"):
             continue
         if not CITATION_RE.search(sentence):
             issues.append(f"Uncited claim: {sentence[:100]}")
@@ -56,7 +70,8 @@ def contains_injection_marker(text: str) -> bool:
     return INJECTION_MARKER in text
 
 
-SOURCES_HEADING_RE = re.compile(r"\n\s*(?:#+\s*)?Sources?\s*:?\s*\n", re.IGNORECASE)
+# Matches "Sources", "Sources:", "## Sources" and bold forms such as "**Sources:**".
+SOURCES_HEADING_RE = re.compile(r"\n\s*(?:#+\s*)?(?:\*\*)?Sources?\s*:?(?:\*\*)?\s*:?\s*\n", re.IGNORECASE)
 SOURCE_LINE_RE = re.compile(r"^\s*\[(\d+)\]", re.MULTILINE)
 
 
